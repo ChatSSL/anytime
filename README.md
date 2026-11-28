@@ -231,7 +231,6 @@ await api.post('/rooms/3/join', undefined, { quiet: true }); // 토스트 없이
 
 다른 사람 파일 수정: `NotificationRepository`(3번)에 조회 메서드 1개를 **추가만** 했다. 엔티티·schema.sql은 건드리지 않았다.
 
-
 ## 참석 확인·상호 평가 (16단계)
 
 모임이 끝난 뒤(지금 시각이 종료 시각을 지났거나 status=DONE) **7일 안에**, 그 모임에 남아 있던 사람이 **한 번** 낼 수 있다.
@@ -255,7 +254,7 @@ POST 본문 예시
 - `presentUserIds`에 넣은 사람(나 제외)은 **모두 한 번씩** 평가해야 한다 (`RATING_MISSING`). 안 온 사람은 평가할 수 없다 (`REVIEW_TARGET_INVALID`).
 - 2점 이하는 `reason`이 `"시간 약속을 안 지켰어요" / "불편한 말을 했어요" / "원치 않는 연락" / "기타"` 중 하나여야 한다 (`RATING_REASON_REQUIRED`).
 - 참여자 **과반**(2명→2, 3명→2, 4명→3)이 '왔어요'를 눌러 준 사람은 `users.completed`가 1 오른다. 과반을 처음 넘길 때 한 번만.
-- 점수는 `ratings.applied_at = NULL`로만 저장한다. **매너 점수 반영은 18단계 크론**이 `findByAppliedAtIsNull()`로 모아서 한다 (피드백: 소규모 모임 평가자 익명성).
+- 점수는 `ratings.applied_at = NULL`로만 저장한다. **매너 점수 반영은 18단계 크론**이 모아서 한다 (피드백: 소규모 모임 평가자 익명성).
 - 같은 방에 여러 명이 동시에 내도 과반 계산이 어긋나지 않게 방 행을 잠그고(`findByIdForUpdate`) 처리한다.
 - 프론트의 '전체 만족도' 별점은 평가 테이블에 칸이 없어서 서버 모임에서는 숨겼다. '한 줄 후기'는 이번에 낸 평가 행마다 `note`로 저장한다.
 
@@ -285,7 +284,7 @@ POST 본문 예시
   - `readNotif`·`readAllNotifs`는 화면을 먼저 바꾸고 서버 저장은 뒤에서 한다
   - 차단 목록 화면(`Me.tsx`의 `Blocked`)은 로그인하면 서버 목록(`serverBlocked`)을 쓴다
 
-## 18단계: 크론 작업 (4번)
+## 크론 작업 (18단계)
 
 `@EnableScheduling`(config/SchedulingConfig) + `cron/CronScheduler`가 **1분마다** 아래 작업을 순서대로 돌린다. 시간은 모두 `Clock`(Asia/Seoul) 기준이다.
 
@@ -312,10 +311,9 @@ app:
 
 로컬 시험: Swagger '개발용' → `POST /api/dev/cron/run`으로 1분을 기다리지 않고 바로 한 번 돌릴 수 있다 (dev-login처럼 local 프로필에서만 생김). 응답 예: `{"closeStarted": {"cancelled": 0, "finished": 1}, "rejectStaleChanges": 0, "remind": 2, "applyRatings": 2}`
 
-주의: 평가 `created_at`은 DB 서버 시각으로 들어가므로, 19단계 배포 때 서버 시간대를 Asia/Seoul로 맞춘다.
+주의: `created_at`은 앱 서버(JVM)의 시간대로 저장되므로, 19단계 배포 때 서버 시간대를 Asia/Seoul로 맞춘다.
 
 다른 사람 파일 수정: `RoomRepository`·`RoomChangeRepository`·`RatingRepository`·`NotificationRepository`에 조회 메서드를 **추가만** 했고, `application.yml`에 `app.cron` 설정을 추가했다. 엔티티·schema.sql·SecurityConfig는 건드리지 않았다.
-
 
 ## 브랜치와 PR 규칙
 
@@ -356,8 +354,7 @@ app:
 - [x] 12단계: 공통 알림 메서드(`NotificationService.notify`) 및 모임 합류·탈퇴·방장 관리 API (`POST /rooms/:id/join`, `/leave`, `/cancel`, `/host`, 동시성 제어·동시간대 중복 차단·1시간 전 취소 패널티·방장 자동 위임), 모임·마이페이지·인증 화면 연동
 - [x] 13단계: 채팅 목록·메시지 페이징·읽음·오픈채팅 링크 API (`GET /chats`, `/chats/:id/messages`, `POST /chats/:id/read`, `PATCH /chats/:id/link`) 및 1:1 DM 요청·수락·거절 API (`/dm-requests`), 채팅·프로필·알림 화면 연결
 - [x] 14단계: Spring WebSocket + STOMP 실시간 채팅 (`/ws/chat`, `/app/chat.send`, `/topic/chat.{chatId}`, `/user/queue/errors`), `ChannelInterceptor` JWT·구독 권한 검증, 커밋 후 브로드캐스트 및 `@stomp/stompjs` 프론트 연동
-
-- [x] 15단계 일정 변경 투표 (4번) — `POST /api/rooms/{id}/changes`, `GET .../changes/pending`, `POST /api/changes/{id}/vote`
-- [x] 16단계 참석 확인·상호 평가 (4번) — `GET /api/reviews`, `GET·POST /api/rooms/{id}/review`. 점수 반영은 18단계 크론
-- [x] 17단계: 신고·차단·알림 API (`/api/blocks`, `/api/reports`, `/api/notifications`), 신고·차단 시트·차단 목록·알림 센터 연결
-- [x] 18단계 크론 (4번) — 1분마다 자동 취소·완료(평가 요청 알림), 일정 변경 무산 처리, 1시간 전 리마인드, 평가 → 매너 점수 반영. 로컬 시험은 `POST /api/dev/cron/run`
+- [x] 15단계: 일정 변경 투표 API (`POST /rooms/:id/changes`, `GET /rooms/:id/changes/pending`, `POST /changes/:id/vote`, 전원 응답 시 확정·불참 시 패널티 없이 탈퇴), 모임 상세 일정 변경 시트·답변 배너 연결
+- [x] 16단계: 참석 확인·상호 평가 API (`GET /reviews`, `GET/POST /rooms/:id/review`, 과반 확인 시 완료 +1, 2점 이하 사유 필수, 점수는 크론에서 반영), 평가 화면·홈 배너 연결
+- [x] 17단계: 신고·차단·알림 API (`/blocks`, `/reports`, `/notifications`, 차단 양방향 필터, 신고 24시간 제한·긴급 신고 자동 차단), 안전 메뉴·차단 목록·알림 화면 연결
+- [x] 18단계: 크론 (`@Scheduled` 1분 주기: 자동 취소·완료+평가 요청, 일정 변경 무산 처리, 1시간 전 리마인드, 평가 → 매너 점수 반영), 로컬 수동 실행 `POST /api/dev/cron/run`
