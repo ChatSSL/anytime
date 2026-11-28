@@ -65,7 +65,32 @@ public enum ErrorCode {
     DM_REQUEST_SELF(HttpStatus.BAD_REQUEST, "본인에게는 1:1 요청을 보낼 수 없어요"),
     DM_REQUEST_ALREADY_EXISTS(HttpStatus.CONFLICT, "이미 진행 중인 1:1 요청이 있어요"),
     DM_REQUEST_ALREADY_PROCESSED(HttpStatus.CONFLICT, "이미 처리된 1:1 요청이에요"),
-    DM_CHAT_ALREADY_EXISTS(HttpStatus.CONFLICT, "이미 연결된 1:1 채팅방이 있어요");
+    DM_CHAT_ALREADY_EXISTS(HttpStatus.CONFLICT, "이미 연결된 1:1 채팅방이 있어요"),
+
+    // 신고·차단·알림 (17단계)
+    BLOCK_SELF(HttpStatus.BAD_REQUEST, "본인은 차단할 수 없어요"),
+    REPORT_SELF(HttpStatus.BAD_REQUEST, "본인은 신고할 수 없어요"),
+    REPORT_REASON_INVALID(HttpStatus.BAD_REQUEST, "신고 사유를 목록에서 골라 주세요"),
+    REPORT_TOO_SOON(HttpStatus.TOO_MANY_REQUESTS, "같은 사람은 하루에 한 번만 신고할 수 있어요"),
+    NOTIFICATION_NOT_FOUND(HttpStatus.NOT_FOUND, "알림을 찾을 수 없어요"),
+
+    // 참석 확인·상호 평가 (16단계)
+    REVIEW_NOT_ENDED(HttpStatus.CONFLICT, "모임이 끝난 뒤에 평가할 수 있어요"),
+    REVIEW_EXPIRED(HttpStatus.CONFLICT, "평가 기간(모임 후 7일)이 지났어요"),
+    REVIEW_ALREADY_DONE(HttpStatus.CONFLICT, "이미 평가를 마친 모임이에요"),
+    REVIEW_TARGET_INVALID(HttpStatus.BAD_REQUEST, "이 모임에 함께한 사람만 고를 수 있어요"),
+    RATING_SELF(HttpStatus.BAD_REQUEST, "본인은 평가할 수 없어요"),
+    RATING_MISSING(HttpStatus.BAD_REQUEST, "왔다고 확인한 사람은 모두 한 번씩 평가해 주세요"),
+    RATING_REASON_REQUIRED(HttpStatus.BAD_REQUEST, "2점 이하는 이유를 목록에서 골라 주세요"),
+
+    // 일정 변경 투표 (15단계)
+    CHANGE_NOT_FOUND(HttpStatus.NOT_FOUND, "일정 변경을 찾을 수 없어요"),
+    CHANGE_HOST_ONLY(HttpStatus.FORBIDDEN, "방장만 일정을 바꿀 수 있어요"),
+    CHANGE_ALREADY_PENDING(HttpStatus.CONFLICT, "답변을 기다리는 일정 변경이 이미 있어요"),
+    CHANGE_SAME(HttpStatus.BAD_REQUEST, "지금 일정과 같아요"),
+    CHANGE_ALREADY_DECIDED(HttpStatus.CONFLICT, "이미 확정되거나 취소된 일정 변경이에요"),
+    CHANGE_ALREADY_VOTED(HttpStatus.CONFLICT, "이미 답변했어요"),
+    CHANGE_HOST_NO_VOTE(HttpStatus.BAD_REQUEST, "방장은 따로 답하지 않아도 돼요");
 
     private final HttpStatus status;
     private final String message;

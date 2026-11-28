@@ -12,6 +12,9 @@ import { recommendApi } from './api/recommend';
 import { roomsApi, ServerRoomDetail, toRoom } from './api/rooms';
 import { chatsApi, dmRequestsApi, ServerDmRequest } from './api/chats';
 import { chatStomp, StompChatMessage } from './api/stomp';
+import { CreateReportBody, notificationsApi, safetyApi, toNotif } from './api/safety';
+import { reviewApi, ServerReviewResult, SubmitReviewBody } from './api/review';
+import { changesApi, ProposeChangeBody, ServerChange } from './api/changes';
 
 const KEY = 'anytime-state';
 const uid = () => Math.random().toString(36).slice(2, 9);
@@ -104,6 +107,41 @@ function makeActions(update: (fn: Draft) => void, getState: () => AppState, toas
     if (reqs) update((d) => { d.serverDmRequests = reqs; });
   };
 
+  // ---- 신고·차단·알림 (17단계) ----
+  const loadNotifs = async () => {
+    if (!authApi.isLoggedIn()) return;
+    const res = await notificationsApi.list({ quiet: true }).catch(() => null);
+    if (res) update((d) => { d.notifs = res.items.map((n) => toNotif(n)); });
+  };
+
+  const loadBlocks = async () => {
+    if (!authApi.isLoggedIn()) return;
+    const list = await safetyApi.blocks({ quiet: true }).catch(() => null);
+    if (list) update((d) => { d.serverBlocked = list; d.blocks = list.map((b) => String(b.user.id)); });
+  };
+
+  // ---- 참석 확인·평가 (16단계) ----
+  /** 평가할 모임(홈 배너)과 이미 평가한 모임 id를 받는다. 평가한 id는 rated에 합쳐서 '모임 평가하기' 버튼을 숨긴다 */
+  const loadReviews = async () => {
+    if (!authApi.isLoggedIn()) return;
+    const res = await reviewApi.pending({ quiet: true }).catch(() => null);
+    if (res) update((d) => {
+      d.serverPendingReviews = res.pending.map(toRoom);
+      const done = res.reviewedRoomIds.map(String).filter((id) => !d.rated.includes(id));
+      d.rated.push(...done);
+    });
+  };
+
+  /** 평가 뒤 완료 모임 수·매너 점수만 다시 받는다 */
+  const loadMyStats = async () => {
+    const me = await meApi.get({ quiet: true }).catch(() => null);
+    if (me) update((d) => { d.manner = me.manner; d.completed = me.completed; });
+  };
+
+  /** 차단이 바뀌면 추천·모임·1:1 요청·알림에서 그 사람이 빠지거나 다시 보이므로 같이 다시 받는다 */
+  const reloadAfterBlockChange = () =>
+    Promise.all([loadBlocks(), loadRecommend(), loadRooms(), loadDmRequests(), loadChats(), loadNotifs()]);
+
   const flushTimetable = async () => {
     if (running) { dirty = true; return; }
     running = true;
@@ -175,6 +213,8 @@ function makeActions(update: (fn: Draft) => void, getState: () => AppState, toas
             d.serverRoomRecos = undefined;
             d.serverChats = undefined;
             d.serverDmRequests = undefined;
+            d.serverBlocked = undefined;
+            d.serverPendingReviews = undefined;
           });
           toast('계정 정보가 초기화되어 다시 로그인이 필요해요', 'info');
         }
@@ -187,13 +227,15 @@ function makeActions(update: (fn: Draft) => void, getState: () => AppState, toas
         d.profile = me.profileCompleted ? toProfile(me) : null;
       });
       const hasClasses = await loadTimetable();
-      await Promise.all([loadRecommend(), loadRooms(), loadChats(), loadDmRequests()]);
+      await Promise.all([loadRecommend(), loadRooms(), loadChats(), loadDmRequests(), loadNotifs(), loadBlocks(), loadReviews()]);
       return { profileCompleted: me.profileCompleted, hasClasses };
     },
     loadRecommend,
     loadRooms,
     loadChats,
     loadDmRequests,
+    loadNotifs,
+    loadBlocks,
     // 시간표는 화면에 바로 반영하고 서버 저장(PUT /me/classes, /me/wanted)은 뒤에서 한다. 실패하면 서버 상태로 되돌린다
     addClass: (c: Omit<ClassBlock, 'id'>) => { update((d) => { d.classes.push({ ...c, id: uid() }); }); syncTimetable(); },
     removeClass: (id: string) => { update((d) => { d.classes = d.classes.filter((c) => c.id !== id); }); syncTimetable(); },
@@ -274,6 +316,22 @@ function makeActions(update: (fn: Draft) => void, getState: () => AppState, toas
       });
       toast('방장을 넘겼어요', 'ok');
       return undefined;
+    },
+    /** 일정 변경 제안 (15단계, 방장·서버 모임). 실패하면 client.ts가 토스트를 띄우고 null */
+    proposeChange: async (roomId: string, body: ProposeChangeBody): Promise<ServerChange | null> => {
+      let res: ServerChange;
+      try { res = await changesApi.propose(Number(roomId), body); } catch { return null; }
+      await Promise.all([loadRooms(), loadChats()]);
+      toast(res.status === 'APPLIED' ? '일정을 바꿨어요' : '참여자에게 일정 변경을 물어봤어요', 'ok');
+      return res;
+    },
+    /** 일정 변경에 답하기 (15단계). accept=false면 모임에서 나간다 */
+    voteChange: async (changeId: number, accept: boolean): Promise<ServerChange | null> => {
+      let res: ServerChange;
+      try { res = await changesApi.vote(changeId, accept); } catch { return null; }
+      await Promise.all([loadRooms(), loadChats(), loadNotifs(), ...(accept ? [] : [loadRecommend()])]);
+      toast(accept ? (res.status === 'APPLIED' ? '모두 답해서 일정이 확정됐어요' : '참여를 유지했어요') : '이번엔 빠졌어요', 'info');
+      return res;
     },
     createRoom: async (p: Pick<Room, 'title' | 'activity' | 'day' | 'start' | 'end' | 'place' | 'cap' | 'topic'>): Promise<string> => {
       if (authApi.isLoggedIn()) {
@@ -464,21 +522,81 @@ function makeActions(update: (fn: Draft) => void, getState: () => AppState, toas
       update((d) => { const c = d.chats.find((x) => x.id === chatId); if (c) c.unread = 0; });
     },
 
-    readNotif: (id: string) => update((d) => { const n = d.notifs.find((x) => x.id === id); if (n) n.read = true; }),
-    readAllNotifs: () => update((d) => { d.notifs.forEach((n) => { n.read = true; }); }),
+    // 알림 읽음: 화면은 바로 바꾸고 서버(POST /notifications/...)는 뒤에서. 실패하면 서버 목록으로 다시 맞춘다
+    readNotif: (id: string) => {
+      update((d) => { const n = d.notifs.find((x) => x.id === id); if (n) n.read = true; });
+      if (authApi.isLoggedIn() && isServerId(id)) {
+        notificationsApi.read(Number(id), { quiet: true }).catch(() => loadNotifs());
+      }
+    },
+    readAllNotifs: () => {
+      update((d) => { d.notifs.forEach((n) => { n.read = true; }); });
+      if (authApi.isLoggedIn()) notificationsApi.readAll({ quiet: true }).catch(() => loadNotifs());
+    },
 
+    loadReviews,
+    /**
+     * 참석 확인 + 평가 제출 (16단계, 서버 모임).
+     * 성공하면 결과를 돌려주고, 실패하면 client.ts가 토스트를 띄우고 null.
+     * 점수는 서버 크론이 모아서 반영하므로 여기서 매너 점수를 직접 바꾸지 않는다.
+     */
+    submitReview: async (roomId: string, body: SubmitReviewBody): Promise<ServerReviewResult | null> => {
+      let res: ServerReviewResult;
+      try { res = await reviewApi.submit(Number(roomId), body); } catch { return null; }
+      update((d) => {
+        if (!d.rated.includes(roomId)) d.rated.push(roomId);
+        d.attendance[roomId] = body.presentUserIds.map(String);
+      });
+      await Promise.all([loadReviews(), loadMyStats()]);
+      return res;
+    },
     attend: (roomId: string, ids: string[]) => update((d) => { d.attendance[roomId] = ids; }),
     rate: (roomId: string, avg: number) => update((d) => {
       if (!d.rated.includes(roomId)) { d.rated.push(roomId); d.completed += 1; }
       d.manner = Math.min(45, Math.round((d.manner + (avg >= 4 ? 0.2 : avg >= 3 ? 0.05 : 0)) * 10) / 10);
     }),
 
-    block: (userId: string) => { update((d) => { if (!d.blocks.includes(userId)) d.blocks.push(userId); }); toast('차단했어요. 서로 추천에서 제외돼요', 'info'); },
-    unblock: (userId: string) => update((d) => { d.blocks = d.blocks.filter((b) => b !== userId); }),
-    report: (targetId: string, reason: string, detail: string, emergency: boolean, roomId?: string) => update((d) => {
-      d.reports.push({ id: uid(), targetId, reason, detail, emergency, roomId });
-      if (emergency && !d.blocks.includes(targetId)) d.blocks.push(targetId); // 직접 연락과 추가 모임 연결을 먼저 제한
-    }),
+    /** 차단 (17단계). 성공하면 true. 실패하면 client.ts가 토스트를 띄우고 false */
+    block: async (userId: string): Promise<boolean> => {
+      if (authApi.isLoggedIn() && isServerId(userId)) {
+        try { await safetyApi.block(Number(userId)); } catch { return false; }
+        await reloadAfterBlockChange();
+      } else {
+        update((d) => { if (!d.blocks.includes(userId)) d.blocks.push(userId); });
+      }
+      toast('차단했어요. 서로 추천에서 제외돼요', 'info');
+      return true;
+    },
+    unblock: async (userId: string): Promise<boolean> => {
+      if (authApi.isLoggedIn() && isServerId(userId)) {
+        try { await safetyApi.unblock(Number(userId)); } catch { return false; }
+        await reloadAfterBlockChange();
+      } else {
+        update((d) => { d.blocks = d.blocks.filter((b) => b !== userId); });
+      }
+      toast('차단을 풀었어요', 'info');
+      return true;
+    },
+    /** 신고 (17단계). 긴급 신고면 서버가 차단까지 한다. 성공하면 true */
+    report: async (targetId: string, reason: string, detail: string, emergency: boolean, roomId?: string): Promise<boolean> => {
+      if (authApi.isLoggedIn() && isServerId(targetId)) {
+        const body: CreateReportBody = {
+          targetUserId: Number(targetId), reason, emergency,
+          detail: detail.trim() || undefined,
+          roomId: roomId && isServerId(roomId) ? Number(roomId) : undefined,
+        };
+        try {
+          const res = await safetyApi.report(body);
+          if (res.blocked) await reloadAfterBlockChange();
+        } catch { return false; }
+        return true;
+      }
+      update((d) => {
+        d.reports.push({ id: uid(), targetId, reason, detail, emergency, roomId });
+        if (emergency && !d.blocks.includes(targetId)) d.blocks.push(targetId); // 직접 연락과 추가 모임 연결을 먼저 제한
+      });
+      return true;
+    },
 
     setClock: (day: Day, min: number) => update((d) => { d.clock = { day, min }; }),
     setNotifSetting: (k: string, v: boolean) => update((d) => { d.settings.notif[k] = v; }),
@@ -521,6 +639,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
           d.serverRoomRecos = undefined;
           d.serverChats = undefined;
           d.serverDmRequests = undefined;
+          d.serverBlocked = undefined;
+          d.serverPendingReviews = undefined;
         });
         toast('로그인이 만료됐어요. 다시 인증해 주세요', 'info');
       },
