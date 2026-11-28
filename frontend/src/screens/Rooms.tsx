@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useApp } from '../store';
-import { ACTIVITIES, AVATAR_COLORS, PLACES } from '../data';
+import { ACTIVITIES, AVATAR_COLORS, PLACES, TOPIC_EXAMPLES } from '../data';
 import { DAYS, Day } from '../types';
-import { abs, dur, freeSlots, hm, classConflict, slotKey, slotLabel } from '../lib/time';
+import { abs, dur, freeSlots, hm, classConflict, isWeekend, slotKey, slotLabel } from '../lib/time';
 import { ME_ID, joinable, myRooms, pendingChange, recommendPeople, recommendRooms, roomChat, roomFit, roomStatus, userById } from '../lib/derive';
 import { Avatar, Chip, Empty, Icon, Modal, RoomCard, Sheet, Skeleton, StatusPill, TopBar } from '../components/ui';
 import { SafetyMenu, SosButton } from '../components/safety';
@@ -12,13 +12,16 @@ import { authApi } from '../api/auth';
 import { roomsApi, ServerRoomDetail, toRoom } from '../api/rooms';
 import { toUser } from '../api/recommend';
 import { changesApi, ServerChange } from '../api/changes';
+import { copyText, roomLink } from '../lib/share';
 
 const isServerId = (id?: string) => !!id && /^\d+$/.test(id);
 
 /* ------------------------------------------------------------------ 목록 */
 export function Rooms() {
   const { s, a } = useApp(); const nav = useNavigate();
+  // 기본 선택은 오늘 요일 (로그인 상태면 실제 한국 시각, 주말이면 다음 주 월요일)
   const [day, setDay] = useState<number>(s.clock.day);
+  const weekend = authApi.isLoggedIn() && isWeekend();
   const [fitOnly, setFitOnly] = useState(true);
   const [acts, setActs] = useState<string[]>([]); const [places, setPlaces] = useState<string[]>([]);
   const [afterMin, setAfterMin] = useState(540); const [minCap, setMinCap] = useState(2);
@@ -42,8 +45,9 @@ export function Rooms() {
     <div className="page">
       <div className="topbar"><h2 style={{ fontSize: 22 }}>열린 모임</h2><button className="btn s" onClick={() => nav('/rooms/new')}><Icon n="plus" s={16} />만들기</button></div>
       <div className="chips scroll" role="tablist" aria-label="요일">
-        {DAYS.map((d, i) => <Chip key={d} on={day === i} onClick={() => setDay(i)}>{d}{i === s.clock.day ? ' · 오늘' : ''}</Chip>)}
+        {DAYS.map((d, i) => <Chip key={d} on={day === i} onClick={() => setDay(i)}>{d}{i === s.clock.day ? (weekend ? ' · 다음 주' : ' · 오늘') : ''}</Chip>)}
       </div>
+      {weekend && <div className="notice" style={{ marginTop: 8 }}><Icon n="info" s={18} /><span>주말에는 모임이 없어서 <b>다음 주 월요일</b> 모임을 먼저 보여 드려요. 다른 요일을 눌러 미리 볼 수 있어요.</span></div>}
       <div className="chips scroll" style={{ marginTop: 8 }}>
         <Chip lime on={fitOnly} onClick={() => setFitOnly(!fitOnly)}>내 공강에 맞는 모임</Chip>
         <Chip on={active > 0} onClick={() => setOpen(true)}><Icon n="filter" s={14} />필터{active ? ` ${active}` : ''}</Chip>
@@ -322,7 +326,7 @@ export function RoomDetail() {
   return (
     <div className="page">
       <TopBar title="모임 상세" right={<>
-        <button className="iconbtn" aria-label="링크 복사" onClick={() => { navigator.clipboard?.writeText(location.href).then(() => toast('링크를 복사했어요', 'info')).catch(() => toast('링크를 복사하지 못했어요. 주소창의 주소를 직접 복사해 주세요', 'err')); }}><Icon n="share" /></button>
+        <button className="iconbtn" aria-label="링크 복사" onClick={async () => { toast((await copyText(roomLink(room.id))) ? '링크를 복사했어요' : '링크를 복사하지 못했어요. 주소창의 주소를 직접 복사해 주세요', 'info'); }}><Icon n="share" /></button>
         {host && host.id !== ME_ID && host.id !== 'staff' && !isHost && <button className="iconbtn" aria-label="신고 · 차단" onClick={() => setMenu(true)}><Icon n="flag" /></button>}
       </>} />
       <div className="splitroom">
@@ -378,7 +382,7 @@ export function RoomDetail() {
 
 /* ------------------------------------------------------------------ 생성 */
 export function RoomCreate() {
-  const { s, a } = useApp(); const nav = useNavigate();
+  const { s, a, toast } = useApp(); const nav = useNavigate();
   useEffect(() => {
     if (authApi.isLoggedIn()) a.loadRooms();
   }, [a]);
@@ -411,7 +415,7 @@ export function RoomCreate() {
         <p>공강이 겹치는 <b className="num">{notified}</b>명에게 알려요.</p>
         <p className="cap">시작 30분 전에 자동으로 모집이 마감돼요.</p>
         <div className="row" style={{ width: '100%' }}>
-          <button className="btn secondary grow" onClick={() => navigator.clipboard?.writeText(`${location.origin}${location.pathname}#/rooms/${doneId}`).catch(() => {})}>공유하기</button>
+          <button className="btn secondary grow" onClick={async () => toast((await copyText(roomLink(doneId))) ? '링크를 복사했어요. 단톡에 붙여 넣어 보세요' : '링크를 복사하지 못했어요. 모임 화면 주소를 직접 복사해 주세요', 'info')}>공유하기</button>
           <button className="btn grow" onClick={() => nav(isServerId(doneId) ? `/rooms/${doneId}` : `/chat/chat-${doneId}`, { replace: true })}>{isServerId(doneId) ? '모임 보러 가기' : '채팅방으로'}</button>
         </div>
       </div>
@@ -451,7 +455,8 @@ export function RoomCreate() {
           <span className="help">첫 만남은 교내 공개 장소를 추천해요.</span></div>
         <div className="field"><span className="label">정원 (2~8명)</span>
           <div className="row"><button className="iconbtn" aria-label="줄이기" disabled={cap <= 2} onClick={() => setCap(cap - 1)}>−</button><b className="num" style={{ minWidth: 40, textAlign: 'center', fontSize: 20 }}>{cap}</b><button className="iconbtn" aria-label="늘리기" disabled={cap >= 8} onClick={() => setCap(cap + 1)}>+</button></div></div>
-        <div className="field"><label htmlFor="tp">주제 · 소개</label><textarea id="tp" className="input" rows={3} maxLength={100} value={topic} onChange={(e) => setTopic(e.target.value)} placeholder="예: 카탄, 뱅 같은 가벼운 게임" /><span className="help num">{topic.length}/100</span></div>
+        <div className="field"><label htmlFor="tp">주제 · 소개</label><textarea id="tp" className="input" rows={3} maxLength={100} value={topic} onChange={(e) => setTopic(e.target.value)} placeholder={`예: ${TOPIC_EXAMPLES[activity] ?? `${activity} 같이 해요`}`} />
+          <div className="row between"><span className="help num">{topic.length}/100</span>{!topic && TOPIC_EXAMPLES[activity] && <button type="button" className="btn ghost s" onClick={() => setTopic(TOPIC_EXAMPLES[activity])}>예시 넣기</button>}</div></div>
         <div className="card flat col" style={{ gap: 4 }}><span className="over">요약</span><h3>{finalTitle}</h3><p className="cap num">{DAYS[t.day]} {hm(t.start)}–{hm(t.end)} · {place} · {cap}명</p></div>
         <button className="btn block" disabled={bad || !!conflict || !!roomConflict || saving} onClick={submit}>{saving ? '여는 중...' : '방 열기'}</button>
       </div>

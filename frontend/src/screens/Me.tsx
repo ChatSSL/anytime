@@ -63,11 +63,11 @@ export function Me() {
           <button className="listrow" onClick={() => { if (window.confirm('처음 상태로 되돌릴까요? 시연 데이터가 모두 지워져요.')) a.reset(); }}><Icon n="close" s={20} /><span className="grow" style={{ color: 'var(--danger)' }}>로그아웃 · 처음부터 다시</span></button>
         </div>
 
-        <div className="card flat col">
+        {!authApi.isLoggedIn() && <div className="card flat col">
           <div className="row between"><h3>시연 시간 이동</h3><span className="pill mine">시연용</span></div>
           <p className="cap">지금 시각을 바꿔서 수업 중, 공강 중, 마감, 자동 취소 화면을 확인해요. 현재 {DAYS[s.clock.day]} {hm(s.clock.min)}.</p>
           <div className="chips">{DEMO_TIMES.map((t) => <Chip key={t.label} on={s.clock.day === t.day && s.clock.min === t.min} onClick={() => a.setClock(t.day, t.min)}>{t.label}</Chip>)}</div>
-        </div>
+        </div>}
       </div>
     </div>
   );

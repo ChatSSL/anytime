@@ -2,7 +2,7 @@ import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, 
 import { AppState, ClassBlock, Day, Msg, Profile, Room, Slot } from './types';
 import { initialState, SEED_VERSION, USERS } from './data';
 import { icebreaker } from './lib/ai';
-import { hm, slotLabel } from './lib/time';
+import { hm, realClock, slotLabel } from './lib/time';
 import { ME_ID, roomChat, userById, wantedSlots } from './lib/derive';
 import { ApiError, setApiHandlers, tokens } from './api/client';
 import { authApi } from './api/auth';
@@ -21,11 +21,15 @@ const uid = () => Math.random().toString(36).slice(2, 9);
 const isServerId = (id: string) => /^\d+$/.test(id);
 
 function load(): AppState {
+  let st: AppState | null = null;
   try {
     const raw = localStorage.getItem(KEY);
-    if (raw) { const s = JSON.parse(raw); if (s && s.v === SEED_VERSION) return s; }
+    if (raw) { const s = JSON.parse(raw); if (s && s.v === SEED_VERSION) st = s; }
   } catch { /* 저장소를 못 쓰는 환경에서는 처음 상태로 시작 */ }
-  return initialState();
+  st = st ?? initialState();
+  // 로그인(서버 연동) 상태면 시연용 시계 대신 실제 한국 시각을 쓴다. 첫 화면부터 오늘 요일이 기본으로 보이게
+  if (authApi.isLoggedIn()) st.clock = realClock();
+  return st;
 }
 
 type Draft = (d: AppState) => void;
@@ -647,6 +651,18 @@ export function AppProvider({ children }: { children: ReactNode }) {
     });
     return chatStomp.onError((err) => toast(err.message || '메시지를 보내지 못했어요', 'err'));
   }, [toast, update]);
+  // 로그인 상태면 1분마다 실제 시각으로 맞춘다 (요일이 바뀌면 열린 모임·홈의 '오늘'도 같이 바뀐다)
+  useEffect(() => {
+    const tick = () => {
+      if (!authApi.isLoggedIn()) return;
+      const c = realClock();
+      const cur = ref.current.clock;
+      if (c.day !== cur.day || c.min !== cur.min) update((d) => { d.clock = c; });
+    };
+    tick();
+    const t = setInterval(tick, 60_000);
+    return () => clearInterval(t);
+  }, [update]);
   // 앱을 켤 때 서버의 내 프로필로 맞춘다 (연동 가이드 '프론트를 고치는 방식' 3번)
   useEffect(() => { a.loadMe(); }, [a]);
   const value = useMemo(() => ({ s, update, toast, toasts, a }), [s, update, toast, toasts, a]);

@@ -58,3 +58,27 @@ export function nextFreeSlot(slots: Slot[], clock: { day: Day; min: number }): S
   const n = abs(clock.day, clock.min);
   return [...slots].sort((a, b) => abs(a.day, a.start) - abs(b.day, b.start)).find((s) => abs(s.day, s.end) > n);
 }
+
+/**
+ * 지금 한국 시각. dow는 월=0 … 일=6, min은 0시부터 분.
+ * 브라우저 시간대와 상관없이 Asia/Seoul 기준으로 계산한다 (서버 RoomPhase·크론과 같은 기준).
+ */
+export function realNow(date: Date = new Date()): { dow: number; min: number } {
+  const parts = new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Seoul', weekday: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+    .formatToParts(date);
+  const get = (t: string) => parts.find((p) => p.type === t)?.value ?? '';
+  const dow = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].indexOf(get('weekday'));
+  return { dow: dow < 0 ? 0 : dow, min: Number(get('hour')) * 60 + Number(get('minute')) };
+}
+
+/** 오늘이 주말(토·일)인지 */
+export const isWeekend = (date?: Date) => realNow(date).dow > 4;
+
+/**
+ * 앱 시계(월~금만 있음)에 넣을 실제 시각.
+ * 주말이면 다음 주 월요일 0시로 본다 → 열린 모임은 월요일이 먼저 보이고, 다음 공강도 월요일부터 찾는다.
+ */
+export function realClock(date?: Date): { day: Day; min: number } {
+  const { dow, min } = realNow(date);
+  return dow > 4 ? { day: 0, min: 0 } : { day: dow as Day, min };
+}
