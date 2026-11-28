@@ -5,6 +5,7 @@ import { authApi } from './api/auth';
 import { Icon, Toasts } from './components/ui';
 import { EmergencySheet } from './components/safety';
 import { Welcome } from './screens/Welcome';
+import { AdSlot } from './components/ads';
 import { AuthEmail, AuthCode, AuthDone } from './screens/Auth';
 import { ProfileSetup } from './screens/ProfileSetup';
 import { TimetableSetup, TimetableEdit } from './screens/Timetable';
@@ -53,6 +54,7 @@ function Shell() {
         <button className="sos" style={{ height: 44, borderRadius: 12 }} onClick={() => setSos(true)}>긴급 신고</button>
         <NavLink to="/me/privacy"><Icon n="lock" />공개 범위</NavLink>
       </nav>
+      <AdSlot place="rail" />
       <main className={`main ${showTabs ? "tabs" : ""}`}><Outlet /></main>
       {showTabs && (
         <nav className="tabbar" aria-label="하단 탭">

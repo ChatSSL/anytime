@@ -223,3 +223,21 @@ textarea.input { height: auto; padding: 12px 16px; resize: none; }
 .sec2 > * { min-width: 0; }
 .logo b { margin-right: 0; }
 .hscroll { scroll-padding: 0 20px; }
+
+/* 인터넷 광고 자리 (PC 1280px 이상). 무료 사용자만 보이고 프리미엄은 숨김 예정 */
+.adslot { display: none; }
+@media (min-width: 1280px) {
+  .adslot { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; text-align: center;
+    background: var(--bg); border: 1.5px dashed var(--placeholder); border-radius: 12px; color: var(--muted); font-size: 13px; padding: 12px; }
+  .adslot b { font-size: 11px; border: 1px solid currentColor; padding: 0 6px; border-radius: 4px; }
+  .adrail { width: 160px; height: 600px; flex: none; position: sticky; top: 24px; align-self: flex-start; margin: 24px 0 0 24px; }
+  .sec2.withad { grid-template-columns: minmax(0, 1.25fr) 160px minmax(0, 1fr); gap: 24px; }
+  .adbetween { width: 160px; height: 600px; position: sticky; top: 24px; margin-top: 20px; }
+  /* 큰 화면에서는 세로 광고가 있으니 홈 안의 가로 광고 문구는 숨긴다 */
+  .ad.adinline { display: none; }
+  /* 광고 때문에 가운데 열이 좁아지니 모임 카드는 한 줄에 하나씩 */
+  .sec2.withad .hscroll { grid-template-columns: minmax(0, 1fr); }
+}
+@media (min-width: 1680px) {
+  .sec2.withad .hscroll { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

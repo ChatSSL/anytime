@@ -5,9 +5,11 @@ import { abs, dur, freeSlots, hm } from '../lib/time';
 import { inClass, nextFree, nowMin, recommendPeople, recommendRooms, roomFit, unratedRooms, wantedSlots } from '../lib/derive';
 import { Avatar, Empty, Icon, PersonCard, RoomCard } from '../components/ui';
 import { meUser } from '../lib/derive';
+import { AdSlot } from '../components/ads';
 
 export function Home() {
   const { s } = useApp(); const nav = useNavigate();
+  const adsVisible = s.settings.ads && !s.settings.premium;
   const free = nextFree(s); const cls = inClass(s);
   const rooms = recommendRooms(s); const people = recommendPeople(s).slice(0, 3);
   const unrated = unratedRooms(s); const unread = s.notifs.filter((n) => !n.read).length;
@@ -46,7 +48,7 @@ export function Home() {
         <Link to={`/review/${unrated[0].id}`} className="notice" style={{ margin: '4px 0 12px', color: 'var(--ink)' }}><Icon n="star" s={18} /><span><b>{unrated[0].title}</b> 어땠나요? 평가를 남겨 주세요.</span></Link>
       )}
 
-      <div className="sec2">
+      <div className={`sec2 ${adsVisible ? 'withad' : ''}`}>
         <div className="col" style={{ gap: 0 }}>
           {heroEl ?? <div className="hero grey"><p>등록된 공강이 없어요</p><button className="btn m" onClick={() => nav('/me/timetable')}>시간표 고치기</button></div>}
           <div className="sectionhead"><h2>지금 합류할 수 있는 모임</h2><Link to="/rooms" className="cap">전체 보기</Link></div>
@@ -55,10 +57,12 @@ export function Home() {
           ) : (
             <div className="card"><Empty title="아직 공강이 맞는 모임이 없어요" text="직접 열면 공강이 겹치는 사람들에게 알려드려요." action={<button className="btn m" onClick={() => nav('/rooms/new')}>모임 만들기</button>} /></div>
           )}
-          {s.settings.ads && !s.settings.premium && (
-            <div className="ad" style={{ marginTop: 16 }}><b>광고</b><span>추천 순위에는 영향이 없어요. 모임과 추천 화면을 가리지 않는 자리에만 보여요.</span></div>
+          {adsVisible && (
+            <div className="ad adinline" style={{ marginTop: 16 }}><b>광고</b><span>추후 인터넷 광고가 들어올 자리예요. 프리미엄 구독 시 보이지 않아요 (예정)</span></div>
           )}
         </div>
+
+        <AdSlot place="between" />
 
         <div className="col" style={{ gap: 0 }}>
           <div className="sectionhead" style={{ marginTop: 20 }}><h2>나와 공강이 맞는 사람</h2></div>
