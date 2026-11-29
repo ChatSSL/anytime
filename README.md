@@ -393,7 +393,7 @@ app:
 
 - [x] 1단계: 저장소, 뼈대, 설치 가이드
 - [x] 2단계: DB 설계 ([docs/erd.md](docs/erd.md))
-- [x] 3단계: 엔티티·리포지토리·시드 (실행할 때마다 DB가 시드로 초기화됨. [docs/README.md](docs/README.md) 참고)
+- [x] 3단계: 엔티티·리포지토리·시드 (기본은 데이터 유지, `SQL_INIT_MODE=always`로 시드 초기화. [docs/README.md](docs/README.md) 참고)
 
 - [x] 4단계: 공통 틀 (에러 응답 `{code, message}`, 입력 검사, Swagger, 요청 로그, `@CurrentUserId`)
 - [x] 5단계: 이메일 인증 (발송·확인 API, 이메일 HMAC 해시 + AES 암호화)

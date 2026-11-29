@@ -10,10 +10,10 @@
 - [backend/src/main/resources/db/schema.sql](../backend/src/main/resources/db/schema.sql) : 19개 테이블 DDL (MySQL 8.4)
 - [backend/src/main/resources/db/data.sql](../backend/src/main/resources/db/data.sql) : 시연용 시드 (프론트 data.ts를 옮긴 것)
 
-로컬에서 `bootRun`하면 매번 테이블을 지우고 다시 만든 뒤 시드를 넣는다. 데이터를 남기고 싶으면 `SQL_INIT_MODE=never`로 실행한다.
+기본은 데이터를 유지한다(`SQL_INIT_MODE=never`). 테이블을 다시 만들고 시드를 넣으려면 `always`로 실행한다.
 
 ```powershell
-$env:SQL_INIT_MODE="never"; .\gradlew.bat bootRun
+$env:SQL_INIT_MODE="always"; .\gradlew.bat bootRun
 ```
 
 테이블을 바꿀 때는 schema.sql을 고치고, 같은 PR에서 엔티티(`domain/`)와 이 폴더의 erd.md도 같이 고친다. JPA는 테이블을 만들지 않는다(`ddl-auto: none`).
