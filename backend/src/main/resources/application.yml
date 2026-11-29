@@ -50,7 +50,7 @@ app:
     refresh-days: 14
   ai:
     api-key: ${AI_API_KEY:}                  # 비어 있으면 AI를 부르지 않고 규칙 기반 대화 주제를 쓴다
-    model: ${AI_MODEL:gemini-flash-latest}   # Google AI Studio에서 모델 ID를 확인해서 바꿀 수 있다
+    model: ${AI_MODEL:gemini-flash-lite-latest}   # Google AI Studio에서 모델 ID를 확인해서 바꿀 수 있다
   ws:
     allowed-origin-patterns: ${WS_ALLOWED_ORIGINS:http://localhost:5173,http://localhost:8080,http://127.0.0.1:5173,http://127.0.0.1:8080}
   cron:
