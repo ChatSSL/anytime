@@ -323,10 +323,10 @@ app:
 
 | 항목 | 내용 |
 | --- | --- |
-| 접속 주소 | `http://15.135.157.28` (화면), `http://15.135.157.28/api/health` (서버 상태) |
+| 접속 주소 | `http://anytime-chatssl.duckdns.org` (무료 DuckDNS 주소, 발표용), `http://15.135.157.28` (같은 서버), `/api/health` (서버 상태) |
 | 프론트 | `deploy.sh`가 `frontend/`를 빌드해 jar 안 `static/`에 넣는다. 같은 주소·포트 80에서 서빙하므로 CORS 설정이 필요 없다. 라우터가 `HashRouter`(`/#/rooms/10`)라 새로고침해도 화면이 유지된다 |
 | DB | 첫 전체 배포는 `./deploy/deploy.sh reset`으로 시드 데이터를 다시 넣었다 (시드 모임 날짜가 초기화한 날 기준이라, 오래된 시드는 18단계 크론이 종료·취소로 바꾼다) |
-| 실시간 채팅 | 서버 `/opt/anytime/.env`에 `WS_ALLOWED_ORIGINS=http://15.135.157.28` 추가 후 재시작. 이 값이 없으면 화면은 뜨지만 채팅이 실시간으로 오지 않는다 |
+| 실시간 채팅 | 서버 `/opt/anytime/.env`에 `WS_ALLOWED_ORIGINS=http://15.135.157.28,http://anytime-chatssl.duckdns.org` 추가 후 재시작. 접속하는 주소가 여기 없으면 화면은 뜨지만 채팅이 실시간으로 오지 않는다. 주소를 새로 붙이면 쉼표로 이어 추가한다 |
 | 시간대 | 서버 서비스 설정(`anytime.service`)의 `-Duser.timezone=Asia/Seoul`, MySQL 컨테이너 `TZ=Asia/Seoul`로 한국 시간 기준 |
 | 로그인 | 서버에는 dev-login이 없다. 학교 메일(@dankook.ac.kr) 인증번호로 가입·로그인하고, 팀 Gmail이 설정돼 있어 메일이 실제로 간다 |
 
@@ -343,6 +343,36 @@ app:
 - 공유하기: 브라우저는 https가 아닌 주소에서 `navigator.clipboard`를 막아 http 서버에서 버튼이 동작하지 않았다. `lib/share.ts`의 `copyText`가 http에서는 예전 복사 방식(`execCommand`)으로 대신하고 결과를 토스트로 알려 준다 (모임 만들기 완료 화면, 모임 상세 공유 아이콘)
 - 실제 요일 반영: 로그인 상태면 프론트의 시연용 시계 대신 실제 한국 시각을 1분마다 맞춘다 (`lib/time.ts`의 `realClock`). 열린 모임은 오늘 요일이 기본 선택되고 '· 오늘'이 붙는다. 주말(토·일)에는 다음 주 월요일이 기본으로 선택되고 '· 다음 주'로 표시하며, 목록 위에 '주말에는 다음 주 월요일 모임을 먼저 보여 드려요' 안내가 나온다. 로그인 상태에서는 마이페이지의 '시연 시간 이동'을 숨긴다
 - 광고 자리 확보: 아래 '광고 영역 (예정)' 참고
+
+## 통합 테스트 · 발표 준비 (20단계)
+
+실제 서버에서 1~19단계를 두 계정(휴대폰 A 방장, B 참여자)으로 한 바퀴 돈다. 통합 테스트와 발표 리허설을 같은 순서로 하며, 순서·체크표·문제 대처는 [docs/demo.md](docs/demo.md)에 있다.
+
+| 스크립트 (Git Bash, 저장소 루트) | 하는 일 |
+| --- | --- |
+| `./deploy/smoke-test.sh [추가 주소...]` | 로그인 없이 서버 점검: 화면(`/`), `/api/health`, 토큰 없는 API → 401, 그 주소에서 채팅 웹소켓 연결(101), 모르는 주소에서는 차단(403). `deploy.env`의 IP는 자동으로 들어간다. 예: `./deploy/smoke-test.sh http://anytime-chatssl.duckdns.org` |
+| `./deploy/demo-end-room.sh <모임id>` | 시연용: 모임을 '어제 끝난 모임'으로 바꾼다. 1분 안에 크론이 완료 처리하고 참여자에게 평가 요청 알림을 보낸다 → 평가 흐름을 바로 보여 줄 수 있다. 서버 DB를 직접 바꾸므로 시연용 모임에만 쓴다 |
+
+발표 직전 순서
+
+1. `git checkout main && git pull origin main` → `./deploy/deploy.sh reset` (시드 모임 날짜를 발표 주간으로 갱신, 계정도 초기화됨)
+2. 휴대폰 A, B로 학교 메일 가입 → 프로필·시간표까지
+3. `./deploy/smoke-test.sh http://anytime-chatssl.duckdns.org` → `통과 10 / 실패 0`
+4. [docs/demo.md](docs/demo.md) 순서대로 리허설
+
+## 실행·배포 한눈에
+
+| 하고 싶은 것 | 어디서 | 명령 |
+| --- | --- | --- |
+| 로컬 DB 켜기 | PowerShell | `docker compose up -d` |
+| 로컬 백엔드 | IntelliJ ▶ 또는 PowerShell | `cd backend` → `.\gradlew.bat bootRun` |
+| 로컬 프론트 | PowerShell | `cd frontend` → `npm install`(처음 한 번) → `npm run dev` → http://localhost:5173 |
+| 로컬 로그인 | Swagger | `POST /api/auth/dev-login {"userId": 1}` 또는 메일 인증번호(IntelliJ 로그) |
+| 테스트 | PowerShell | `cd backend` → `.\gradlew.bat test` |
+| 서버 배포 | Git Bash | `./deploy/deploy.sh` (프론트 빌드 포함, DB 유지). 배포 전에 `npm run dev`를 끈다 (`node_modules`가 잠겨 EPERM이 난다) |
+| 서버 DB 초기화 | Git Bash | `./deploy/deploy.sh reset` |
+| 서버 점검 | Git Bash | `./deploy/smoke-test.sh http://anytime-chatssl.duckdns.org` |
+| 서버 로그 | Git Bash | `ssh -i ~/.ssh/anytime ubuntu@15.135.157.28 "sudo journalctl -u anytime -n 60 --no-pager"` |
 
 ## 광고 영역 (예정)
 
@@ -412,3 +442,4 @@ app:
 - [x] 18단계: 크론 (`@Scheduled` 1분 주기: 자동 취소·완료+평가 요청, 일정 변경 무산 처리, 1시간 전 리마인드, 평가 → 매너 점수 반영), 로컬 수동 실행 `POST /api/dev/cron/run`
 - [x] 19단계: 최종 배포 (`http://15.135.157.28`, 프론트 빌드 포함, `reset`으로 시드 재적재, `WS_ALLOWED_ORIGINS` 설정), 모임 주제 예시·http 공유하기 수정·실제 요일 반영, PC 광고 자리(160×600) 확보·프리미엄 시 숨김(예정)
 - [x] A단계: AI 대화 주제·미션 (Gemini API, 실패 시 규칙 기반 대체, 공개 관심사만 전송), 모임 채팅방에 표시
+- [x] 20단계: 통합 테스트·발표 준비 (`deploy/smoke-test.sh` 서버 자동 점검, `deploy/demo-end-room.sh` 평가 시연, [docs/demo.md](docs/demo.md) 두 계정 시연 순서 = 통합 테스트), 무료 주소 `http://anytime-chatssl.duckdns.org`, 실행·배포 한눈에 정리
