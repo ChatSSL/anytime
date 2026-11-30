@@ -358,6 +358,15 @@ app:
 - 광고는 모임·추천 목록을 가리지 않는 자리에만 두고, 추천 순위에는 영향을 주지 않는다
 - **무료 사용자에게는 광고가 그대로 보이고, 유료 구독(프리미엄) 사용자에게는 광고가 아예 보이지 않도록 바꿀 예정이다.** 지금은 마이페이지 → 프리미엄 화면의 '프리미엄 미리보기(시연)'를 켜면 광고 자리가 모두 사라지는 것으로 보여 준다. 실제 구독 결제·서버 쪽 구독 여부 저장은 아직 없다
 
+## AI 대화 주제·미션 (A단계)
+
+- 참여자가 2명 이상이 된 진행 예정 모임의 채팅방에 AI 대화 주제(질문 2개)와 미션 1개를 `chats.mission`에 한 번 채운다. 프론트 채팅 화면은 이미 이 값을 보여 준다
+- `ai/MissionScheduler`가 1분마다 `MissionService.fillMissing()`을 부른다 (`CRON_ENABLED`로 같이 켜고 끈다). 로컬에서는 `POST /api/dev/ai/missions/run`으로 바로 돌릴 수 있다
+- `AI_API_KEY`가 있으면 Gemini API(`ai/GeminiClient`, 모델은 `AI_MODEL`, 기본 `gemini-flash-latest`)를 부르고, 키가 없거나 호출이 실패하거나 응답 형식이 이상하면 규칙 기반(`ai/RuleBasedMission`, 프론트 `lib/ai.ts`의 `icebreaker()`를 옮긴 것)으로 채운다. 그래서 시연 중 API가 막혀도 대화 주제는 항상 뜬다
+- AI에는 모임 제목·활동과 참여자가 **공개로 둔 관심사만** 보낸다. 이름, 이메일, 학과, 시간표는 보내지 않는다 (무료 티어는 입력이 Google 학습에 쓰일 수 있다)
+- 한 번에 최대 5개만 만들어 무료 티어 분당 호출 수를 넘지 않게 한다
+- 취향 유사도(10단계 추천)는 아직 규칙 기반(`recommend/InterestConcepts`)이다. 임베딩으로 바꿀 때는 `similarity()`만 교체한다
+
 ## 브랜치와 PR 규칙
 
 - `main`에는 직접 push하지 않는다. PR로만 합친다
@@ -384,7 +393,7 @@ app:
 
 - [x] 1단계: 저장소, 뼈대, 설치 가이드
 - [x] 2단계: DB 설계 ([docs/erd.md](docs/erd.md))
-- [x] 3단계: 엔티티·리포지토리·시드 (실행할 때마다 DB가 시드로 초기화됨. [docs/README.md](docs/README.md) 참고)
+- [x] 3단계: 엔티티·리포지토리·시드 (기본은 데이터 유지, `SQL_INIT_MODE=always`로 시드 초기화. [docs/README.md](docs/README.md) 참고)
 
 - [x] 4단계: 공통 틀 (에러 응답 `{code, message}`, 입력 검사, Swagger, 요청 로그, `@CurrentUserId`)
 - [x] 5단계: 이메일 인증 (발송·확인 API, 이메일 HMAC 해시 + AES 암호화)
@@ -402,3 +411,4 @@ app:
 - [x] 17단계: 신고·차단·알림 API (`/blocks`, `/reports`, `/notifications`, 차단 양방향 필터, 신고 24시간 제한·긴급 신고 자동 차단), 안전 메뉴·차단 목록·알림 화면 연결
 - [x] 18단계: 크론 (`@Scheduled` 1분 주기: 자동 취소·완료+평가 요청, 일정 변경 무산 처리, 1시간 전 리마인드, 평가 → 매너 점수 반영), 로컬 수동 실행 `POST /api/dev/cron/run`
 - [x] 19단계: 최종 배포 (`http://15.135.157.28`, 프론트 빌드 포함, `reset`으로 시드 재적재, `WS_ALLOWED_ORIGINS` 설정), 모임 주제 예시·http 공유하기 수정·실제 요일 반영, PC 광고 자리(160×600) 확보·프리미엄 시 숨김(예정)
+- [x] A단계: AI 대화 주제·미션 (Gemini API, 실패 시 규칙 기반 대체, 공개 관심사만 전송), 모임 채팅방에 표시

@@ -13,9 +13,11 @@ import java.util.Set;
  * 관심사 문장에 키워드가 들어 있으면 그 '개념'으로 묶고, 개념 집합의 자카드 유사도(교집합/합집합)를 쓴다.
  * 나중에 AI 임베딩으로 바꾸면 similarity()만 교체하면 된다.
  *
+ * concepts()는 A단계 규칙 기반 대화 주제(ai.RuleBasedMission)에서도 쓴다.
+ *
  * CONCEPTS 순서가 결과 순서다(예: '보드게임'은 보드게임, 게임 순으로 잡힌다). 프론트와 같은 순서로 둔다.
  */
-final class InterestConcepts {
+public final class InterestConcepts {
 
     private static final Map<String, List<String>> CONCEPTS = new LinkedHashMap<>();
 
@@ -36,7 +38,7 @@ final class InterestConcepts {
     }
 
     /** 관심사 목록 → 개념 집합 (들어간 순서 유지) */
-    static Set<String> concepts(Collection<String> interests) {
+    public static Set<String> concepts(Collection<String> interests) {
         Set<String> out = new LinkedHashSet<>();
         for (String s : interests) {
             CONCEPTS.forEach((concept, keys) -> {
